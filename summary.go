@@ -59,12 +59,19 @@ func (sm *summary) text(w io.Writer) {
 	fmt.Fprintf(w, "%s\n", sm.Title)
 	fmt.Fprintf(w, "Risk: %s. %s\n", strings.ToUpper(sm.Risk), sm.Headline)
 	for _, f := range sm.Facts {
-		fmt.Fprintf(w, "  %s\n", f)
+		writeWrapped(w, "  ", f)
 	}
 	if len(sm.Rows) > 0 {
 		fmt.Fprintf(w, "\n%s\n", sm.TableTitle)
 		width := make([]int, len(sm.Header))
-		for _, r := range append([][]string{sm.Header}, sm.Rows...) {
+		rows := make([][]string, len(sm.Rows))
+		for i, r := range sm.Rows { // keep the table narrow: shorten very long names
+			rows[i] = append([]string(nil), r...)
+			if len(rows[i]) > 1 {
+				rows[i][1] = middleTrim(rows[i][1], 40)
+			}
+		}
+		for _, r := range append([][]string{sm.Header}, rows...) {
 			for i, c := range r {
 				if i < len(width) {
 					width[i] = max(width[i], len(c))
@@ -84,7 +91,7 @@ func (sm *summary) text(w io.Writer) {
 			fmt.Fprintln(w, strings.TrimRight(b.String(), " "))
 		}
 		line(sm.Header)
-		for _, r := range sm.Rows {
+		for _, r := range rows {
 			line(r)
 		}
 		if sm.MoreRows > 0 {
@@ -97,11 +104,11 @@ func (sm *summary) text(w io.Writer) {
 	} else {
 		fmt.Fprintln(w, "What to do:")
 		for i, r := range sm.Actions[:min(len(sm.Actions), summaryActions)] {
-			fmt.Fprintf(w, "  %d. [%s] %s", i+1, PriorityName(r.Priority), r.Title)
+			title := fmt.Sprintf("[%s] %s", PriorityName(r.Priority), r.Title)
 			if a := affectsCount(r); a != "" {
-				fmt.Fprintf(w, " (%s)", a)
+				title += " (" + a + ")"
 			}
-			fmt.Fprintln(w)
+			writeWrapped(w, fmt.Sprintf("  %d. ", i+1), title)
 			if r.Action != "" {
 				writeWrapped(w, "     ", firstSentence(r.Action))
 			}
@@ -435,4 +442,14 @@ func codeSummary(rep *CodeReport) *summary {
 	sm.Footer = fmt.Sprintf("Scanned %s in %.1fs. -full lists every line found; -json has everything.",
 		rep.ScannedAt.Format("2006-01-02 15:04 UTC"), float64(rep.DurationMS)/1000)
 	return sm
+}
+
+// middleTrim shortens s to n characters by cutting out its middle, which
+// keeps both the start and the port or domain at the end readable.
+func middleTrim(s string, n int) string {
+	if len(s) <= n || n < 8 {
+		return s
+	}
+	head := (n - 3) / 2
+	return s[:head] + "..." + s[len(s)-(n-3-head):]
 }

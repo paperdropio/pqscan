@@ -20,6 +20,9 @@ import (
 //go:embed index.html
 var indexHTML []byte
 
+// version is set at build time by the release workflow (-ldflags "-X main.version=v1.2.3").
+var version = "dev"
+
 func main() {
 	serve := flag.String("serve", "", "run the web UI on this address (e.g. :8080) instead of scanning once")
 	asJSON := flag.Bool("json", false, "print the report as JSON")
@@ -36,12 +39,17 @@ func main() {
 	allowPrivate := flag.Bool("allow-private", false, "allow scanning private/loopback addresses (CLI only)")
 	timeout := flag.Duration("timeout", 8*time.Second, "per-connection timeout")
 	full := flag.Bool("full", false, "print the full report: every handshake, certificate chain, finding and action in detail (default: a one-page summary)")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	verbose := flag.Bool("v", false, "show each step as it runs (on stderr): connections, every group and TLS version tried, DNS lookups, cloud CLI calls, files read")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "usage: pqscan [flags] <domain> [domain...]\n       pqscan -net auto|<cidr>[,<cidr>...] [flags]\n       pqscan -cloud aws|azure|gcp [-regions ...] [-probe] [flags]\n       pqscan -code [flags] <path> [path...]\n       pqscan -serve :8080\n\n")
 		flag.PrintDefaults()
 	}
 	args := parseArgs(flag.CommandLine, os.Args[1:])
+	if *showVersion {
+		fmt.Println("pqscan", version)
+		return
+	}
 
 	s := NewScanner()
 	s.Timeout = *timeout

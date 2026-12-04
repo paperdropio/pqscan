@@ -265,13 +265,11 @@ func riskLevel(recs []Recommendation) string {
 func domainRecommendations(rep *Report) []Recommendation {
 	b := newRecBuilder()
 
-	// RSA is the headline, so it is added first at high priority. It is not
-	// critical: RSA is not broken by classical computers at current sizes.
+	// RSA is the headline, so it is added first. It is not critical: RSA is
+	// not broken by classical computers at current sizes.
 	if rep.RSA != nil && rep.RSA.ServersWithRSA > 0 {
-		b.add(PriorityHigh, "RSA",
-			"Plan the migration from RSA to post-quantum algorithms",
-			fmt.Sprintf("%d of %d reachable servers use RSA keys, RSA signatures or RSA key exchange. RSA is broken by a future quantum computer, and traffic recorded today can be decrypted later. Replace RSA key exchange with a hybrid such as X25519MLKEM768 now, and RSA signatures with ML-DSA (FIPS 204) as support arrives.", rep.RSA.ServersWithRSA, rep.RSA.ServersChecked),
-			"Enable X25519MLKEM768 on every TLS endpoint and sntrup761x25519 or mlkem768x25519 on SSH. Inventory systems that verify RSA signatures and plan an ML-DSA migration.",
+		prio, detail, action := rsaPriority(rep.Results, rep.RSA)
+		b.add(prio, "RSA", "Plan the migration from RSA to post-quantum algorithms", detail, action,
 			shortList(rep.RSA.Servers, 8)...)
 		b.refs("Plan the migration from RSA to post-quantum algorithms",
 			"NIST FIPS 203 (ML-KEM)", "NIST FIPS 204 (ML-DSA)")
@@ -476,10 +474,12 @@ func shortList(list []string, n int) []string {
 func netRecommendations(rep *NetReport) []Recommendation {
 	b := newRecBuilder()
 	if rep.RSA != nil && rep.RSA.ServersWithRSA > 0 {
-		b.add(PriorityHigh, "RSA",
-			"Plan the migration from RSA to post-quantum algorithms",
-			fmt.Sprintf("%d of %d reachable TLS and SSH services use RSA. RSA is broken by a future quantum computer, and recorded traffic can be decrypted later.", rep.RSA.ServersWithRSA, rep.RSA.ServersChecked),
-			"Enable X25519MLKEM768 on TLS services and mlkem768x25519 on SSH; inventory systems that verify RSA signatures for an ML-DSA migration.",
+		var all []Result
+		for _, h := range rep.Hosts {
+			all = append(all, h.Results...)
+		}
+		prio, detail, action := rsaPriority(all, rep.RSA)
+		b.add(prio, "RSA", "Plan the migration from RSA to post-quantum algorithms", detail, action,
 			shortList(rep.RSA.Servers, 8)...)
 		b.refs("Plan the migration from RSA to post-quantum algorithms",
 			"NIST FIPS 203 (ML-KEM)", "NIST FIPS 204 (ML-DSA)")
@@ -579,4 +579,28 @@ func codeRecommendations(rep *CodeReport) []Recommendation {
 		}
 	}
 	return b.sorted()
+}
+
+// rsaPriority rates the RSA migration. It is high when recorded traffic is
+// exposed: RSA key exchange, or a server that uses RSA without post-quantum
+// key exchange. When RSA appears only in certificates and signatures on
+// servers whose key exchange is already post-quantum, recorded traffic is
+// protected and the remaining work, ML-DSA signatures, is a medium-term plan.
+func rsaPriority(results []Result, x *RSAExposure) (prio int, detail, action string) {
+	exposed := len(x.RSAKeyExchange) > 0
+	inList := map[string]bool{}
+	for _, s := range x.Servers {
+		inList[s] = true
+	}
+	for _, r := range results {
+		if r.Reachable && !r.PQKex && inList[fmt.Sprintf("%s:%d", r.Host, r.Port)] {
+			exposed = true
+		}
+	}
+	if exposed {
+		return PriorityHigh, fmt.Sprintf("%d of %d reachable servers use RSA keys, RSA signatures or RSA key exchange, and not all of them protect traffic with post-quantum key exchange. RSA is broken by a future quantum computer, and traffic recorded today can be decrypted later. Replace RSA key exchange with a hybrid such as X25519MLKEM768 now, and RSA signatures with ML-DSA (FIPS 204) as support arrives.", x.ServersWithRSA, x.ServersChecked),
+			"Enable X25519MLKEM768 on every TLS endpoint and sntrup761x25519 or mlkem768x25519 on SSH. Inventory systems that verify RSA signatures and plan an ML-DSA migration."
+	}
+	return PriorityMedium, fmt.Sprintf("%d of %d reachable servers use RSA, but only for certificates and signatures: their key exchange is already post-quantum, so recorded traffic stays protected. A quantum computer could later forge RSA signatures, so plan the move to ML-DSA (FIPS 204) once certificate authorities and clients support it.", x.ServersWithRSA, x.ServersChecked),
+		"Plan the move of RSA certificates and signatures to ML-DSA, starting with an inventory of the systems that issue and verify them. Keep post-quantum key exchange on."
 }

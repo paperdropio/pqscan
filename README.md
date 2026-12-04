@@ -15,6 +15,11 @@ It is a single Go program with no dependencies. It has five modes:
 | Code | `pqscan -code ./src` | Source code and infrastructure as code for the cryptography they use |
 | Web UI | `pqscan -serve :8080` | Domain scans from a browser |
 
+![pqscan's one-page summary for cloudflare.com: every server post-quantum ready, with the remaining actions listed by priority](docs/summary.svg)
+
+Every scan ends with a one-page summary like this; `-full`, `-pdf`, `-md` and
+`-json` give the detailed and client-ready versions.
+
 ## Why it matters
 
 Traffic encrypted today with classical key exchange (RSA, elliptic curves,
@@ -23,7 +28,21 @@ exists ("harvest now, decrypt later"). The fix is post-quantum key exchange,
 such as the hybrid X25519MLKEM768 that current browsers and OpenSSH already
 use. pqscan finds where you have it and where you do not.
 
-## Build
+## Download
+
+Ready-made programs for Linux, macOS and Windows (x86-64 and ARM) are on the
+[releases page](https://github.com/paperdropio/pqscan/releases/latest). Unpack
+the archive and run `pqscan` from a terminal; nothing else needs installing.
+
+```
+curl -L https://github.com/paperdropio/pqscan/releases/latest/download/pqscan_0.1.0_linux_amd64.tar.gz | tar xz
+./pqscan_0.1.0_linux_amd64/pqscan example.com
+```
+
+Each release lists SHA-256 checksums in `SHA256SUMS`. `pqscan -version` prints
+the version.
+
+## Build from source
 
 Requires Go 1.27 or newer.
 
@@ -31,6 +50,9 @@ Requires Go 1.27 or newer.
 go build -o pqscan .
 go test ./...
 ```
+
+Pushing a tag such as `v0.2.0` builds every platform and publishes a release
+(see `.github/workflows/release.yml`).
 
 ## Domain scan
 
@@ -385,6 +407,7 @@ with private keys, plaintext settings and already-broken algorithms first.
 | `-probe` | With `-cloud`: also test the endpoints and instances found |
 | `-full` | Print the full report instead of the one-page summary |
 | `-v` | Show each step as it runs, on stderr |
+| `-version` | Print the version and exit |
 | `-timeout` | Per-connection timeout, default `8s` |
 | `-allow-private` | Allow domain scans to reach private addresses |
 | `-serve` | Run the web UI on this address |
@@ -439,6 +462,7 @@ client to one scan every five seconds, and runs at most eight scans at once.
 | `webcheck.go` | HTTP hardening headers, HTTPS redirect, cookies |
 | `pdf.go` | HTML pages for every report, printing to PDF with a browser |
 | `pdfwriter.go` | Built-in PDF layout when no browser is installed |
+| `docs/summary.svg`, `docs/screenshot.py` | README screenshot and the script that draws it from real output |
 | `summary.go` | The default one-page summary for every scan type |
 | `verbose.go` | `-v` progress log, detailed action and handshake printing |
 | `recommend.go` | RSA exposure, risk rating and prioritised actions |

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1119" height="733" viewBox="0 0 1119 733" role="img" aria-label="pqscan summary output">
+<style>text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:14px;fill:#c9d1d9;white-space:pre}</style>
+<rect width="1119" height="733" rx="10" fill="#0d1117"/>
+<rect width="1119" height="32" rx="10" fill="#161b22"/><rect y="22" width="1119" height="10" fill="#161b22"/>
+<circle cx="20" cy="16" r="6" fill="#ff5f56"/><circle cx="40" cy="16" r="6" fill="#ffbd2e"/><circle cx="60" cy="16" r="6" fill="#27c93f"/>
+<text x="559.5" y="21" text-anchor="middle" style="fill:#8b949e;font-size:13px">$ pqscan cloudflare.com</text>
+<text x="22" y="60" xml:space="preserve"><tspan fill="#e6edf3" font-weight="bold">Post-quantum readiness: cloudflare.com</tspan></text>
+<text x="22" y="79" xml:space="preserve"><tspan font-weight="bold">Risk: </tspan><tspan fill="#d29922" font-weight="bold">MEDIUM</tspan>. 5 of 5 reachable servers are post-quantum ready (5 ready).</text>
+<text x="22" y="98" xml:space="preserve">  RSA: used by 3 of 5 servers (mxa-canary.global.inbound.cf-emailsecurity.net:25,</text>
+<text x="22" y="117" xml:space="preserve">  mxb-canary.global.inbound.cf-emailsecurity.net:25, mxb.global.inbound.cf-emailsecurity.net:25).</text>
+<text x="22" y="136" xml:space="preserve"></text>
+<text x="22" y="155" xml:space="preserve"><tspan fill="#e6edf3" font-weight="bold">Servers</tspan></text>
+<text x="22" y="174" xml:space="preserve">     Server                                    Verdict  Connection                                          Certificate</text>
+<text x="22" y="193" xml:space="preserve">  <tspan fill="#3fb950" font-weight="bold">+</tspan>  cloudflare.com:443                        <tspan fill="#3fb950">ready</tspan>    TLS 1.3, X25519MLKEM768 (PQ), still allows TLS 1.1  ECDSA P-256, 59 days</text>
+<text x="22" y="212" xml:space="preserve">  <tspan fill="#3fb950" font-weight="bold">+</tspan>  www.cloudflare.com:443                    <tspan fill="#3fb950">ready</tspan>    TLS 1.3, X25519MLKEM768 (PQ)                        ECDSA P-256, 72 days</text>
+<text x="22" y="231" xml:space="preserve">  <tspan fill="#3fb950" font-weight="bold">+</tspan>  mxa-canary.global....mailsecurity.net:25  <tspan fill="#3fb950">ready</tspan>    TLS 1.3, X25519MLKEM768 (PQ), still allows TLS 1.1  RSA 3072, 75 days</text>
+<text x="22" y="250" xml:space="preserve">  <tspan fill="#3fb950" font-weight="bold">+</tspan>  mxb-canary.global....mailsecurity.net:25  <tspan fill="#3fb950">ready</tspan>    TLS 1.3, X25519MLKEM768 (PQ), still allows TLS 1.1  RSA 3072, 75 days</text>
+<text x="22" y="269" xml:space="preserve">  <tspan fill="#3fb950" font-weight="bold">+</tspan>  mxb.global.inbound...mailsecurity.net:25  <tspan fill="#3fb950">ready</tspan>    TLS 1.3, X25519MLKEM768 (PQ), still allows TLS 1.1  RSA 3072, 71 days</text>
+<text x="22" y="288" xml:space="preserve"></text>
+<text x="22" y="307" xml:space="preserve"><tspan fill="#e6edf3" font-weight="bold">What to do:</tspan></text>
+<text x="22" y="326" xml:space="preserve">  1. <tspan fill="#d29922">[medium]</tspan> Plan the migration from RSA to post-quantum algorithms</text>
+<text x="22" y="345" xml:space="preserve">     (mxa-canary.global.inbound.cf-emailsecurity.net:25,</text>
+<text x="22" y="364" xml:space="preserve">     mxb-canary.global.inbound.cf-emailsecurity.net:25 and 1 more)</text>
+<text x="22" y="383" xml:space="preserve">     Plan the move of RSA certificates and signatures to ML-DSA, starting with an inventory of the</text>
+<text x="22" y="402" xml:space="preserve">     systems that issue and verify them.</text>
+<text x="22" y="421" xml:space="preserve">  2. <tspan fill="#d29922">[medium]</tspan> Disable TLS 1.0 and 1.1 (cloudflare.com:443,</text>
+<text x="22" y="440" xml:space="preserve">     mxa-canary.global.inbound.cf-emailsecurity.net:25 and 2 more)</text>
+<text x="22" y="459" xml:space="preserve">     Set the minimum protocol version to TLS 1.2, and prefer TLS 1.3.</text>
+<text x="22" y="478" xml:space="preserve">  3. <tspan fill="#d29922">[medium]</tspan> Enable HSTS (cloudflare.com:443)</text>
+<text x="22" y="497" xml:space="preserve">     Send Strict-Transport-Security: max-age=31536000; includeSubDomains (add preload only after</text>
+<text x="22" y="516" xml:space="preserve">     confirming every subdomain uses HTTPS).</text>
+<text x="22" y="535" xml:space="preserve">  4. <tspan fill="#d29922">[medium]</tspan> Mark cookies Secure (www.cloudflare.com:443)</text>
+<text x="22" y="554" xml:space="preserve">     Set the Secure flag on every cookie; use HttpOnly and SameSite where appropriate.</text>
+<text x="22" y="573" xml:space="preserve">  5. <tspan fill="#8b949e">[low]</tspan> Add browser hardening headers (cloudflare.com:443)</text>
+<text x="22" y="592" xml:space="preserve">     Add a Content-Security-Policy, X-Content-Type-Options: nosniff, frame protection</text>
+<text x="22" y="611" xml:space="preserve">     (X-Frame-Options or CSP frame-ancestors), Referrer-Policy and Permissions-Policy.</text>
+<text x="22" y="630" xml:space="preserve"></text>
+<text x="22" y="649" xml:space="preserve">Email and DNS (cloudflare.com): SPF -all, DMARC p=reject, DKIM found, MTA-STS none, DNSSEC yes, CAA</text>
+<text x="22" y="668" xml:space="preserve">yes.</text>
+<text x="22" y="687" xml:space="preserve"></text>
+<text x="22" y="706" xml:space="preserve"><tspan fill="#8b949e">Scanned 2026-12-04 08:57 UTC in 16.8s. -full shows every handshake, certificate chain and finding; -json has everything.</tspan></text>
+</svg>

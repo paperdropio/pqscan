@@ -60,3 +60,20 @@ func TestFirstSentence(t *testing.T) {
 		}
 	}
 }
+
+func TestRSAPriority(t *testing.T) {
+	pq := Result{Host: "a", Port: 443, Reachable: true, PQKex: true}
+	classical := Result{Host: "b", Port: 443, Reachable: true}
+	x := &RSAExposure{Servers: []string{"a:443"}, ServersWithRSA: 1, ServersChecked: 2}
+	if p, _, a := rsaPriority([]Result{pq, classical}, x); p != PriorityMedium || !strings.Contains(a, "ML-DSA") {
+		t.Errorf("RSA certificate on a post-quantum server: priority %d", p)
+	}
+	x.Servers = []string{"a:443", "b:443"}
+	if p, _, _ := rsaPriority([]Result{pq, classical}, x); p != PriorityHigh {
+		t.Errorf("RSA on a classical-only server: priority %d", p)
+	}
+	x.Servers, x.RSAKeyExchange = []string{"a:443"}, []string{"a:443"}
+	if p, _, _ := rsaPriority([]Result{pq}, x); p != PriorityHigh {
+		t.Errorf("RSA key exchange: priority %d", p)
+	}
+}
