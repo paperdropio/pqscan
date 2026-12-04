@@ -37,6 +37,14 @@ Ready-made programs for Linux, macOS and Windows (x86-64 and ARM) are on the
 [releases page](https://github.com/paperdropio/pqscan/releases/latest). Unpack
 the archive and run `pqscan` from a terminal; nothing else needs installing.
 
+On macOS or Linux with [Homebrew](https://brew.sh):
+
+```
+brew install paperdropio/tap/pqscan
+```
+
+Or download directly:
+
 ```
 curl -L https://github.com/paperdropio/pqscan/releases/latest/download/pqscan_0.1.0_linux_amd64.tar.gz | tar xz
 ./pqscan_0.1.0_linux_amd64/pqscan example.com
