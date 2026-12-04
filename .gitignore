@@ -1,0 +1,7 @@
+# Built binary
+/pqscan
+/pqscan.exe
+
+# Reports written while testing
+*.pdf
+/report.*

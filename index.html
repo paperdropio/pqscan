@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSA and post-quantum readiness check</title>
+<style>
+  :root { --fg:#16202a; --muted:#5b6875; --line:#dfe4ea; --bg:#f7f8fa; --card:#fff;
+          --ok:#0f7b4f; --warn:#a15c00; --bad:#b3261e; --accent:#1f4fd8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width:760px; margin:0 auto; padding:48px 20px 80px; }
+  h1 { font-size:1.9rem; line-height:1.2; margin:0 0 8px; }
+  p.lead { color:var(--muted); margin:0 0 28px; }
+  form { display:flex; gap:8px; }
+  input { flex:1; min-width:0; padding:12px 14px; font:inherit; border:1px solid var(--line); border-radius:8px; }
+  button { padding:12px 20px; font:inherit; font-weight:600; color:#fff; background:var(--accent); border:0; border-radius:8px; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:wait; }
+  #status { margin:20px 0 0; color:var(--muted); }
+  #status.error { color:var(--bad); }
+  .summary { margin:28px 0 16px; font-size:1.15rem; font-weight:600; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:12px; }
+  .head { display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; }
+  .host { font-weight:600; overflow-wrap:anywhere; }
+  .svc { color:var(--muted); font-weight:400; font-size:.9rem; }
+  .badge { font-size:.8rem; font-weight:700; padding:2px 10px; border-radius:99px; white-space:nowrap; }
+  .ready { color:var(--ok); background:#e3f4ec; }
+  .upgradeable { color:var(--warn); background:#fbefd9; }
+  .legacy, .unreachable { color:var(--bad); background:#fbe6e4; }
+  dl { display:grid; grid-template-columns:max-content 1fr; gap:2px 16px; margin:12px 0; font-size:.92rem; }
+  dt { color:var(--muted); } dd { margin:0; overflow-wrap:anywhere; }
+  .advice { font-size:.92rem; margin:0; }
+  .sub { color:var(--muted); font-size:.85rem; }
+  ul.findings { list-style:none; padding:0; margin:0 0 12px; font-size:.92rem; }
+  ul.findings li { padding:3px 0 3px 22px; position:relative; }
+  ul.findings li::before { position:absolute; left:0; font-weight:700; }
+  li.good::before { content:"\2713"; color:var(--ok); }
+  li.info::before { content:"\2022"; color:var(--muted); }
+  li.warn::before { content:"!"; color:var(--warn); left:4px; }
+  li.bad::before { content:"\2715"; color:var(--bad); }
+  .meta { color:var(--muted); font-size:.85rem; margin:0 0 16px; }
+  h2 { font-size:1.15rem; margin:32px 0 10px; }
+  h3 { font-size:1rem; margin:0 0 6px; }
+  .risk { display:inline-block; font-size:.82rem; font-weight:700; padding:3px 12px; border-radius:99px; margin:0 0 4px; }
+  .risk.critical, .risk.high { color:var(--bad); background:#fbe6e4; }
+  .risk.medium { color:var(--warn); background:#fbefd9; }
+  .risk.low, .risk.none { color:var(--ok); background:#e3f4ec; }
+  .rec { border-left:4px solid var(--accent); }
+  .rec.critical, .rec.high { border-left-color:var(--bad); }
+  .rec.medium { border-left-color:var(--warn); }
+  .rec.low { border-left-color:var(--ok); }
+  .tag { font-size:.76rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); margin-bottom:4px; }
+  .advice-box { background:#eef1f5; border-radius:8px; padding:9px 12px; font-size:.9rem; margin:8px 0 0; }
+  code { background:#eef1f5; padding:1px 5px; border-radius:4px; font-size:.88em; }
+  ul.plain { list-style:none; padding:0; margin:0; font-size:.92rem; }
+  ul.plain li { padding:2px 0; }
+  ul.caveats { color:var(--muted); font-size:.88rem; padding-left:18px; margin-top:24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Check your RSA and post-quantum readiness</h1>
+  <p class="lead">Enter a domain to see where RSA is still used, whether its public web and mail servers support post-quantum key exchange, and which fixes matter most.</p>
+  <form id="f">
+    <input id="d" name="domain" placeholder="example.com" autocomplete="off" autocapitalize="none" spellcheck="false" required aria-label="Domain">
+    <button id="b">Check</button>
+  </form>
+  <p id="status" role="status"></p>
+  <div id="out"></div>
+</main>
+<script>
+const f = document.getElementById('f'), d = document.getElementById('d'), b = document.getElementById('b'),
+      statusEl = document.getElementById('status'), out = document.getElementById('out');
+const labels = { ready:'PQ ready', upgradeable:'Not yet: config change', legacy:'Not yet: needs upgrade', unreachable:'Unreachable' };
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function row(dl, k, v, sub) {
+  const dd = el('dd', '', v);
+  if (sub) dd.append(el('div', 'sub', sub));
+  dl.append(el('dt', '', k), dd);
+}
+function certRows(dl, c) {
+  let names = c.name_count ? c.names.join(', ') : '';
+  if (c.name_count > c.names.length) names += ' and ' + (c.name_count - c.names.length) + ' more';
+  row(dl, 'Certificate', c.subject, names && names !== c.subject ? 'Covers ' + names : '');
+  row(dl, 'Key and signature', c.key_algorithm + ', signed with ' + c.signature_algorithm);
+  row(dl, 'Issuer', c.issuer);
+  const left = c.days_left < 0 ? 'expired' : c.days_left + ' days left';
+  row(dl, 'Expires', c.not_after.slice(0, 10) + ' (' + left + ')');
+  row(dl, 'Trust', c.trusted ? 'Valid for this host, trusted root' : 'Would not pass validation', c.trusted ? '' : c.trust_error);
+}
+function list(items, cls) {
+  const ul = el('ul', cls || 'plain');
+  for (const it of items) ul.append(el('li', '', it));
+  return ul;
+}
+function findings(ul, list) {
+  for (const f of list) ul.append(el('li', f.level, f.text));
+  return ul;
+}
+const prioName = p => ({1:'critical',2:'high',3:'medium',4:'low'})[p] || 'low';
+function renderRecommendations(recs) {
+  out.append(el('h2', '', 'Priority actions'));
+  recs.forEach((r, i) => {
+    const card = el('div', 'card rec ' + prioName(r.priority));
+    card.append(el('div', 'tag', prioName(r.priority) + ' · ' + r.area));
+    card.append(el('h3', '', (i + 1) + '. ' + r.title));
+    if (r.detail) card.append(el('p', 'advice', r.detail));
+    if (r.action) {
+      const p = el('p', 'advice-box');
+      p.append(el('strong', '', 'Action: '), document.createTextNode(r.action));
+      card.append(p);
+    }
+    if (r.affects && r.affects.length) {
+      const p = el('p', 'sub');
+      p.append(el('strong', '', 'Affects: '));
+      r.affects.forEach((a, j) => {
+        if (j) p.append(document.createTextNode(', '));
+        p.append(el('code', '', a));
+      });
+      card.append(p);
+    }
+    if (r.references && r.references.length) card.append(el('p', 'sub', 'References: ' + r.references.join(', ')));
+    out.append(card);
+  });
+}
+function renderRSA(r) {
+  out.append(el('h2', '', 'RSA exposure'));
+  out.append(el('p', '', r.servers_checked ? r.servers_with_rsa + ' of ' + r.servers_checked + ' reachable servers use RSA.' : 'No reachable servers.'));
+  const items = [];
+  if (r.certificate_keys && r.certificate_keys.length) items.push('RSA certificate keys: ' + r.certificate_keys.join(', '));
+  if (r.certificate_signatures && r.certificate_signatures.length) items.push('RSA certificate signatures: ' + r.certificate_signatures.join(', '));
+  if (r.ssh_host_keys && r.ssh_host_keys.length) items.push('RSA SSH host keys: ' + r.ssh_host_keys.join(', '));
+  if (r.weak_keys && r.weak_keys.length) items.push('Weak RSA keys: ' + r.weak_keys.join(', '));
+  if (r.weak_signatures && r.weak_signatures.length) items.push('Weak RSA signatures: ' + r.weak_signatures.join(', '));
+  if (r.rsa_key_exchange && r.rsa_key_exchange.length) items.push('RSA key exchange (no forward secrecy): ' + r.rsa_key_exchange.join(', '));
+  if (items.length) out.append(list(items));
+  if (r.findings && r.findings.length) out.append(findings(el('ul', 'findings'), r.findings));
+}
+function renderEmail(e) {
+  out.append(el('h2', '', 'Email authentication'));
+  if (e.domain) out.append(el('p', 'sub', 'Checked for ' + e.domain + '.'));
+  const dl = el('dl');
+  if (e.spf) row(dl, 'SPF', e.spf.found ? e.spf.record : 'not found',
+    e.spf.found ? 'all: ' + e.spf.all + ', DNS lookups: ' + e.spf.lookups + (e.spf.domain && e.spf.domain !== e.domain ? ', record at ' + e.spf.domain : '') : '');
+  if (e.dmarc) row(dl, 'DMARC', e.dmarc.found ? 'p=' + e.dmarc.policy + ', pct=' + e.dmarc.percent : 'not found',
+    e.dmarc.found && e.dmarc.domain && e.dmarc.domain !== e.domain ? 'record at ' + e.dmarc.domain : '');
+  if (e.dkim) row(dl, 'DKIM', e.dkim.selectors && e.dkim.selectors.length ? e.dkim.selectors.join(', ') : 'not found', e.dkim.selectors && e.dkim.selectors.length ? '' : 'No key at the ' + e.dkim.checked.length + ' common selectors; selectors cannot be enumerated.');
+  if (e.mta_sts) {
+    let v = 'mode ' + e.mta_sts.mode, sub = '';
+    if (!e.mta_sts.dns_record) { v = e.mta_sts.error ? 'could not be checked' : 'not found'; sub = e.mta_sts.error || ''; }
+    else if (e.mta_sts.error) { v = 'policy error'; sub = e.mta_sts.error; }
+    row(dl, 'MTA-STS', v, sub);
+  }
+  if (e.dane) {
+    const mx = e.dane.records ? Object.keys(e.dane.records) : [];
+    row(dl, 'DANE', mx.length ? mx.join(', ') : (e.dane.error ? 'could not be checked' : 'no TLSA records'), mx.length ? '' : (e.dane.error || ''));
+  }
+  out.append(dl);
+}
+function renderDNS(d) {
+  out.append(el('h2', '', 'DNS'));
+  if (d.domain) out.append(el('p', 'sub', 'Checked for ' + d.domain + '.'));
+  const dl = el('dl');
+  if (d.nameservers && d.nameservers.length) row(dl, 'Nameservers', d.nameservers.join(', '));
+  row(dl, 'CAA', d.caa_found ? d.caa.map(c => c.tag + '=' + c.value).join(', ') : (d.caa_error || d.error ? 'could not be checked' : 'none'),
+    d.caa_found && d.caa_name && d.caa_name !== d.domain ? 'record at ' + d.caa_name : (d.caa_found ? '' : (d.caa_error || d.error || '')));
+  row(dl, 'DNSSEC', d.dnssec ? 'DS record present (chain not validated)' : (d.dnssec_error || d.error ? 'could not be checked' : 'not signed'),
+    d.dnssec && d.dnssec_name && d.dnssec_name !== d.domain ? 'record at ' + d.dnssec_name : (d.dnssec ? '' : (d.dnssec_error || d.error || '')));
+  out.append(dl);
+}
+function render(rep) {
+  out.append(el('div', 'summary', rep.summary));
+  out.append(el('p', 'meta', rep.domain + ' scanned ' + new Date(rep.scanned_at).toLocaleString() +
+    ' in ' + (rep.duration_ms / 1000).toFixed(1) + ' s'));
+  if (rep.risk) out.append(el('div', 'risk ' + rep.risk, 'Overall risk: ' + rep.risk));
+  if (rep.recommendations && rep.recommendations.length) renderRecommendations(rep.recommendations);
+  if (rep.rsa) renderRSA(rep.rsa);
+  out.append(el('h2', '', 'Server results'));
+  for (const r of rep.results) {
+    const card = el('div', 'card'), head = el('div', 'head'), host = el('span', 'host', r.host + ':' + r.port + ' ');
+    host.append(el('span', 'svc', r.service));
+    head.append(host, el('span', 'badge ' + r.verdict, labels[r.verdict] || r.verdict));
+    card.append(head);
+    const dl = el('dl');
+    if (r.reachable) {
+      row(dl, 'Address', r.ip, 'Handshake took ' + r.handshake_ms + ' ms');
+      if (r.ssh) {
+        row(dl, 'SSH server', r.ssh.banner);
+        row(dl, 'Key exchange', r.ssh.kex_algorithms.join(', '));
+        row(dl, 'Host keys', r.ssh.host_key_algorithms.join(', '));
+      } else {
+        row(dl, 'Protocol', r.tls_version + (r.alpn ? ', ' + r.alpn : ''), r.cipher_suite);
+        row(dl, 'TLS versions', r.tls_versions.join(', '));
+        row(dl, 'Key exchange', r.negotiated_group + (r.pq_preferred ? ' (post-quantum)' : ' (classical)'),
+          'Chosen when offered post-quantum and classical together');
+        row(dl, 'Post-quantum groups', r.pq_key_exchange ? r.pq_groups.join(', ') : 'None accepted');
+        if (r.certificate) certRows(dl, r.certificate);
+        if (r.web && !r.web.error) row(dl, 'Web hardening',
+          'HSTS ' + (r.web.hsts ? 'yes' : 'no') + ', HTTPS redirect ' + (r.web.https_redirect ? 'yes' : 'no') + ', CSP ' + (r.web.csp ? 'yes' : 'no'),
+          r.web.missing_headers && r.web.missing_headers.length ? 'Missing: ' + r.web.missing_headers.join(', ') : '');
+      }
+    } else {
+      row(dl, 'Error', r.error);
+    }
+    card.append(dl);
+    if (r.findings && r.findings.length) {
+      const ul = el('ul', 'findings');
+      for (const f of r.findings) ul.append(el('li', f.level, f.text));
+      card.append(ul);
+    }
+    card.append(el('p', 'advice', r.advice));
+    out.append(card);
+  }
+  if (rep.email) renderEmail(rep.email);
+  if (rep.dns) renderDNS(rep.dns);
+  if (rep.findings && rep.findings.length) {
+    out.append(el('h2', '', 'Domain findings'));
+    const ul = el('ul', 'findings');
+    for (const f of rep.findings) ul.append(el('li', f.level, f.text));
+    out.append(ul);
+  }
+  const ul = el('ul', 'caveats');
+  for (const c of rep.caveats) ul.append(el('li', '', c));
+  out.append(ul);
+}
+async function scan(domain) {
+  out.replaceChildren(); statusEl.className = ''; statusEl.textContent = 'Scanning… this can take up to half a minute.'; b.disabled = true;
+  try {
+    const res = await fetch('/api/scan?domain=' + encodeURIComponent(domain));
+    const rep = await res.json();
+    if (!res.ok) throw new Error(rep.error || 'Scan failed.');
+    statusEl.textContent = '';
+    history.replaceState(null, '', '?domain=' + encodeURIComponent(rep.domain));
+    render(rep);
+  } catch (e) {
+    statusEl.className = 'error'; statusEl.textContent = e.message;
+  } finally { b.disabled = false; }
+}
+f.addEventListener('submit', (ev) => { ev.preventDefault(); scan(d.value); });
+const preset = new URLSearchParams(location.search).get('domain');
+if (preset) { d.value = preset; scan(preset); }
+</script>
+</body>
+</html>
