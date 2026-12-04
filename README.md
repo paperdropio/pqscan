@@ -20,6 +20,9 @@ It is a single Go program with no dependencies. It has five modes:
 Every scan ends with a one-page summary like this; `-full`, `-pdf`, `-md` and
 `-json` give the detailed and client-ready versions.
 
+We used pqscan to test 102 major websites: 68% already use post-quantum key
+exchange. [Read the results](https://paperdrop.io/blog/post-quantum-tls-102-sites/).
+
 ## Why it matters
 
 Traffic encrypted today with classical key exchange (RSA, elliptic curves,
